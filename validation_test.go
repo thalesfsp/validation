@@ -1,7 +1,7 @@
 package validation_test
 
 import (
-	"log"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,6 +18,8 @@ type TestStruct struct {
 }
 
 func TestValidation(t *testing.T) {
+	const validName = "This is an example string"
+
 	testCases := []struct {
 		name          string
 		testStruct    TestStruct
@@ -26,7 +28,7 @@ func TestValidation(t *testing.T) {
 		{
 			name: "Valid struct",
 			testStruct: TestStruct{
-				Name:  "This is an example string",
+				Name:  validName,
 				Date1: time.Now().Add(-time.Minute),
 				Date2: time.Now().Add(time.Minute),
 				Date3: time.Date(2022, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -48,7 +50,7 @@ func TestValidation(t *testing.T) {
 		{
 			name: "Invalid Date1",
 			testStruct: TestStruct{
-				Name:  "This is an example string",
+				Name:  validName,
 				Date1: time.Now().Add(time.Minute),
 				Date2: time.Now().Add(time.Minute),
 				Date3: time.Date(2022, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -59,7 +61,7 @@ func TestValidation(t *testing.T) {
 		{
 			name: "Invalid Date2",
 			testStruct: TestStruct{
-				Name:  "This is an example string",
+				Name:  validName,
 				Date1: time.Now().Add(-time.Minute),
 				Date2: time.Now().Add(-time.Minute),
 				Date3: time.Date(2022, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -70,7 +72,7 @@ func TestValidation(t *testing.T) {
 		{
 			name: "Invalid Date3",
 			testStruct: TestStruct{
-				Name:  "This is an example string",
+				Name:  validName,
 				Date1: time.Now().Add(-time.Minute),
 				Date2: time.Now().Add(time.Minute),
 				Date3: time.Date(2040, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -81,7 +83,7 @@ func TestValidation(t *testing.T) {
 		{
 			name: "Invalid Date4",
 			testStruct: TestStruct{
-				Name:  "This is an example string",
+				Name:  validName,
 				Date1: time.Now().Add(-time.Minute),
 				Date2: time.Now().Add(time.Minute),
 				Date3: time.Date(2022, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -106,23 +108,63 @@ type Test struct {
 	A string `validate:"gte=1"`
 }
 
-func TestValidation_concurrent(t *testing.T) {
-	test := Test{A: "1"}
+func TestValidationConcurrent(t *testing.T) {
+	input := Test{A: "1"}
 
-	for i := 0; i < 100000; i++ {
-		go func() {
-			if err := validation.Validate(&test); err != nil {
-				log.Fatalln(err)
+	var calls sync.WaitGroup
+
+	for range 100 {
+		calls.Go(func() {
+			for range 1000 {
+				assert.NoError(t, validation.Validate(&input))
 			}
-		}()
+		})
+	}
+
+	calls.Wait()
+}
+
+func TestDateTagRejectsInvalidConstraints(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		tag   string
+		input any
+	}{
+		{"malformed after date", "dateAfter", struct {
+			Date time.Time `validate:"dateAfter=not-a-date"`
+		}{Date: time.Time{}}},
+		{"malformed before date", "dateBefore", struct {
+			Date time.Time `validate:"dateBefore=not-a-date"`
+		}{Date: time.Time{}}},
+		{"non-date after field", "dateAfter", struct {
+			Date int `validate:"dateAfter=2030-01-01"`
+		}{Date: 1}},
+		{"non-date before field", "dateBefore", struct {
+			Date int `validate:"dateBefore=2030-01-01"`
+		}{Date: 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.ErrorContains(t, validation.Validate(tc.input), "failed on the '"+tc.tag+"' tag")
+		})
 	}
 }
 
-// Benchmark validation
+func TestDateTagAcceptsExactBoundary(t *testing.T) {
+	type dateLimits struct {
+		Before time.Time `validate:"dateBefore=2030-01-01"`
+		After  time.Time `validate:"dateAfter=2030-01-01"`
+	}
+
+	boundary := time.Date(2030, time.January, 1, 0, 0, 0, 0, time.UTC)
+	assert.NoError(t, validation.Validate(dateLimits{Before: boundary, After: boundary}))
+}
+
+// Benchmark validation.
 func BenchmarkValidation(b *testing.B) {
-	test := Test{A: "1"}
-	for i := 0; i < b.N; i++ {
-		if err := validation.Validate(&test); err != nil {
+	input := Test{A: "1"}
+	for b.Loop() {
+		err := validation.Validate(&input)
+		if err != nil {
 			b.Fatal(err)
 		}
 	}

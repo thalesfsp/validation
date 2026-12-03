@@ -3,9 +3,10 @@
 ###
 
 PROJECT_FULL_NAME := validation
+GOLANGCI_LINT ?= mise exec -- golangci-lint
+LINT_FLAGS ?=
 
 HAS_GODOC := $(shell command -v godoc;)
-HAS_GOLANGCI := $(shell command -v golangci-lint;)
 HAS_DOCKER_COMPOSE := $(shell command -v docker-compose;)
 
 default: ci
@@ -14,14 +15,15 @@ default: ci
 # Entries.
 ###
 
-ci: lint test coverage
+ci: lint test
+	@$(MAKE) coverage
 
 coverage:
 	@go tool cover -func=coverage.out && echo "Coverage OK"
 
 deps:
 	@go install golang.org/x/tools/cmd/godoc@latest
-	@go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.51.2
+	@mise install golangci-lint@2.15.0
 
 doc:
 ifndef HAS_GODOC
@@ -32,11 +34,9 @@ endif
 	@godoc -http :6060
 
 lint:
-ifndef HAS_GOLANGCI
-	@echo "Could not find golangci-list, installing it and any other missing tool(s)"
-	@make deps
-endif
-	@golangci-lint run -v -c .golangci.yml && echo "Lint OK"
+	@$(GOLANGCI_LINT) config verify -c .golangci.yml
+	@$(GOLANGCI_LINT) fmt --diff -c .golangci.yml
+	@$(GOLANGCI_LINT) run -v -c .golangci.yml $(LINT_FLAGS) && echo "Lint OK"
 
 test:
 	@ENVIRONMENT="testing" go test -timeout 30s -short -v -race -cover -coverprofile=coverage.out ./... && echo "Test OK"

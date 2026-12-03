@@ -1,6 +1,7 @@
 package validation
 
 import (
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -54,7 +55,7 @@ func dateAfter(fl validator.FieldLevel) bool {
 	}
 
 	// Get field value.
-	dateField, ok := fl.Field().Interface().(time.Time)
+	dateField, ok := reflect.TypeAssert[time.Time](fl.Field())
 	if !ok {
 		return false
 	}
@@ -81,7 +82,7 @@ func dateBefore(fl validator.FieldLevel) bool {
 	}
 
 	// Get field value.
-	dateField, ok := fl.Field().Interface().(time.Time)
+	dateField, ok := reflect.TypeAssert[time.Time](fl.Field())
 	if !ok {
 		return false
 	}
@@ -109,15 +110,18 @@ func Get() *validator.Validate {
 		mu.Lock()
 		defer mu.Unlock()
 
-		if er := validatorSingleton.RegisterValidation("dateAfter", dateAfter); er != nil {
+		err := validatorSingleton.RegisterValidation("dateAfter", dateAfter)
+		if err != nil {
 			panic("failed to register dateAfter validator")
 		}
 
-		if er := validatorSingleton.RegisterValidation("dateBefore", dateBefore); er != nil {
+		err = validatorSingleton.RegisterValidation("dateBefore", dateBefore)
+		if err != nil {
 			panic("failed to register dateBefore validator")
 		}
 
-		if er := validatorSingleton.RegisterValidation("stringContains", stringContains); er != nil {
+		err = validatorSingleton.RegisterValidation("stringContains", stringContains)
+		if err != nil {
 			panic("failed to register stringContains validator")
 		}
 	})
@@ -127,7 +131,8 @@ func Get() *validator.Validate {
 
 // Validate a struct.
 func Validate(i any) error {
-	if err := Get().Struct(i); err != nil {
+	err := Get().Struct(i)
+	if err != nil {
 		return customerror.NewInvalidError("struct", customerror.WithError(err))
 	}
 
