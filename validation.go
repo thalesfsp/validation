@@ -8,7 +8,7 @@ import (
 
 	"github.com/araddon/dateparse"
 	"github.com/go-playground/validator/v10"
-	"github.com/thalesfsp/customerror"
+	"github.com/thalesfsp/customerror/v2"
 )
 
 // Singleton.
